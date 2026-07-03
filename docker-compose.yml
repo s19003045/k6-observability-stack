@@ -1,0 +1,59 @@
+networks:
+  k6-observability-net:
+    name: k6-observability-net
+
+volumes:
+  influxdb-data:
+
+services:
+  influxdb:
+    image: influxdb:1.8.10
+    restart: unless-stopped
+    ports:
+      - "${INFLUXDB_PORT:-8086}:8086"
+    environment:
+      INFLUXDB_DB: ${INFLUXDB_DB:-k6}
+      INFLUXDB_RETENTION_DAYS: ${INFLUXDB_RETENTION_DAYS:-30}
+    volumes:
+      - influxdb-data:/var/lib/influxdb
+      - ./influxdb/init:/docker-entrypoint-initdb.d:ro
+    networks:
+      - k6-observability-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8086/ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  grafana:
+    image: grafana/grafana:13.1.0
+    restart: unless-stopped
+    ports:
+      - "${GRAFANA_PORT:-3000}:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      INFLUXDB_DB: ${INFLUXDB_DB:-k6}
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    networks:
+      - k6-observability-net
+    depends_on:
+      influxdb:
+        condition: service_healthy
+
+  k6:
+    image: grafana/k6:1.8.0
+    profiles: ["tools"]
+    volumes:
+      - ./scripts:/scripts:ro
+      - ./examples:/examples:ro
+    networks:
+      - k6-observability-net
+    environment:
+      K6_OUT: influxdb=http://influxdb:8086/${INFLUXDB_DB:-k6}
+    depends_on:
+      influxdb:
+        condition: service_healthy

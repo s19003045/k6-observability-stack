@@ -1,0 +1,30 @@
+# 範例：外部 app repo 如何接入 k6-observability-stack。
+#
+# 這份檔案示範的是「你自己 app repo」裡的 docker-compose.yml（或
+# docker-compose.override.yml）該長什麼樣子，不是這個 stack 自己的檔案。
+# 把下面的內容依你的服務調整後放進你的 app repo 即可。
+#
+# 使用步驟：
+#   1. 在 k6-observability-stack 目錄下執行 `make up`，建立好 external network
+#      與 influxdb/grafana。
+#   2. 在你的 app repo 加入下方的 `networks` 設定，讓 app 服務加入同一個
+#      external network，並記下 service name（例如 `your-app`）。
+#   3. `docker compose up -d` 啟動你的 app。
+#   4. 回到 k6-observability-stack，將你的壓測腳本放進 `./scripts/`，
+#      base URL 設為 `http://your-app:<port>`（service name 由 Docker DNS
+#      解析，不需要 IP 或 localhost）。
+#   5. 執行 `make run SCRIPT=scripts/your-test.js`。
+
+services:
+  your-app:
+    build: .
+    # 或者：image: your-app:latest
+    ports:
+      - "8080:8080"
+    networks:
+      - k6-observability-net
+
+networks:
+  k6-observability-net:
+    external: true
+    name: k6-observability-net
